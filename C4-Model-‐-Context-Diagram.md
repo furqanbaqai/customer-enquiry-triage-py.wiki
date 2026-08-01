@@ -1,7 +1,6 @@
 ```mermaid
 flowchart LR
 
-```
 %% =========================================================
 %% People
 %% =========================================================
@@ -115,6 +114,4 @@ class Customer,CallCentreAgent,DepartmentUser,OperationsTeam,AIGovernanceTeam pe
 class AITriageSystem systemOfInterest;
 class DigitalChannels,IBMACE,BPM externalSystem;
 class IBMMQ,SQLServer,LlamaServer,MonitoringPlatform,IdentityPlatform infrastructure;
-```
-
 ```
