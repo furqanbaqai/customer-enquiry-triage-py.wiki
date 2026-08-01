@@ -30,7 +30,7 @@ The recommended baseline is:
 - `--threads-batch` aligned with the vCPU allocation
 - `--ctx-size 2048`
 - `--parallel 1`
-- `--mlock`
+- `--load-mode mlock`
 - Compact JSON output with a low `max_tokens` value
 
 ---
@@ -357,6 +357,7 @@ podman run --detach \
   --volume "$HOME/llama-cpp/models:/models:ro,Z" \
   --cpus 4 \
   --memory 8g \
+  --ulimit memlock=-1:-1 \
   --env OPENBLAS_NUM_THREADS=1 \
   --env OMP_NUM_THREADS=4 \
   --security-opt no-new-privileges \
@@ -368,7 +369,7 @@ podman run --detach \
   --threads-batch 4 \
   --ctx-size 2048 \
   --parallel 1 \
-  --mlock
+  --load-mode mlock
 ```
 
 Benchmark these generation-thread values:
@@ -402,6 +403,7 @@ podman run --detach \
   --volume "$HOME/llama-cpp/models:/models:ro,Z" \
   --cpus 6 \
   --memory 8g \
+  --ulimit memlock=-1:-1 \
   --env OPENBLAS_NUM_THREADS=1 \
   --env OMP_NUM_THREADS=6 \
   --security-opt no-new-privileges \
@@ -413,7 +415,7 @@ podman run --detach \
   --threads-batch 6 \
   --ctx-size 2048 \
   --parallel 1 \
-  --mlock
+  --load-mode mlock
 ```
 
 Benchmark:
@@ -447,6 +449,7 @@ podman run --detach \
   --volume "$HOME/llama-cpp/models:/models:ro,Z" \
   --cpus 8 \
   --memory 10g \
+  --ulimit memlock=-1:-1 \
   --env OPENBLAS_NUM_THREADS=1 \
   --env OMP_NUM_THREADS=8 \
   --security-opt no-new-privileges \
@@ -458,7 +461,7 @@ podman run --detach \
   --threads-batch 8 \
   --ctx-size 2048 \
   --parallel 1 \
-  --mlock
+  --load-mode mlock
 ```
 
 Benchmark:
@@ -594,6 +597,7 @@ podman run --detach \
   --volume "${MODEL_DIRECTORY}:/models:ro,Z" \
   --cpus "${LLAMA_CPU_COUNT}" \
   --memory "${LLAMA_MEMORY}" \
+  --ulimit memlock=-1:-1 \
   --env OPENBLAS_NUM_THREADS="${OPENBLAS_THREADS}" \
   --env OMP_NUM_THREADS="${OMP_THREADS}" \
   --security-opt no-new-privileges \
@@ -605,7 +609,7 @@ podman run --detach \
   --threads-batch "${LLAMA_THREADS_BATCH}" \
   --ctx-size "${LLAMA_CONTEXT_SIZE}" \
   --parallel "${LLAMA_PARALLEL}" \
-  --mlock
+  --load-mode mlock
 
 echo "Container name: ${CONTAINER_NAME}"
 echo "Image: ${LLAMA_IMAGE}"
@@ -1048,6 +1052,7 @@ podman run --detach \
   --volume "$HOME/llama-cpp/models:/models:ro,Z" \
   --cpus 6 \
   --memory 8g \
+  --ulimit memlock=-1:-1 \
   --env OPENBLAS_NUM_THREADS=1 \
   --env OMP_NUM_THREADS=6 \
   --security-opt no-new-privileges \
@@ -1059,7 +1064,7 @@ podman run --detach \
   --threads-batch 6 \
   --ctx-size 2048 \
   --parallel 1 \
-  --mlock
+  --load-mode mlock
 ```
 
 For a four-vCPU target, change:
@@ -1283,7 +1288,7 @@ Prefer source-restricted rules rather than opening port `8080` broadly.
 - Benchmark `--threads` rather than assuming the highest value is fastest.
 - Keep `--parallel 1` on small CPU-only VMs.
 - Use `--ctx-size 2048` unless the prompt requires more.
-- Use `--mlock` when the host permits memory locking.
+- Use `--load-mode mlock` with Podman `--ulimit memlock=-1:-1` when the host permits memory locking.
 - Keep generated JSON compact.
 - Use `temperature: 0`.
 - Limit `max_tokens`.
