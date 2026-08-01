@@ -186,16 +186,19 @@ ls -lh "$HOME/llama-cpp/models/qwen2.5-3b-instruct-q4_k_m.gguf"
 ```bash
 podman run --detach \
   --name llama-cpp-qwen \
-  --publish 8080:8080 \
+  --replace \
+  --restart=unless-stopped \
+  --publish 127.0.0.1:8080:8080 \
   --volume "$HOME/llama-cpp/models:/models:ro,Z" \
   --cpus 6 \
   --memory 8g \
+  --security-opt no-new-privileges \
   localhost/llama-cpp-qwen:1.0.0 \
   --model /models/qwen2.5-3b-instruct-q4_k_m.gguf \
   --host 0.0.0.0 \
   --port 8080 \
-  --threads 6 \
-  --threads-batch 6 \
+  --threads 4 \
+  --threads-batch 4 \
   --ctx-size 4096 \
   --parallel 1
 ```
