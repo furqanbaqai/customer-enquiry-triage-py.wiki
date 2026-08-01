@@ -1,6 +1,4 @@
-# Build and Deploy llama.cpp with Podman in an Air-Gapped Environment
-
-## 1. Overview
+# 1. Overview
 
 This procedure builds a CPU-only llama.cpp server container with:
 
