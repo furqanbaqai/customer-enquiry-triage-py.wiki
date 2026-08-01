@@ -40,6 +40,10 @@ ARG DEBIAN_FRONTEND=noninteractive
 # Pin this to an approved release tag or commit for production builds.
 ARG LLAMA_CPP_REF=master
 
+# Externalized build parallelism (CPU threads used during compilation)
+# Default changed from 6 → 4 for safer portability across build hosts
+ARG BUILD_THREADS=4
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     cmake \
@@ -65,7 +69,7 @@ RUN cmake -S . -B build \
     cmake --build build \
     --config Release \
     --target llama-server \
-    --parallel 6
+    --parallel ${BUILD_THREADS}
 
 FROM ubuntu:24.04
 
@@ -96,6 +100,7 @@ USER 10001
 EXPOSE 8080
 
 ENTRYPOINT ["/usr/local/bin/llama-server"]
+
 ```
 
 ## Portability note
