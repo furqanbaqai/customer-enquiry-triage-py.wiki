@@ -21,7 +21,7 @@ The model is not embedded in the image. It is mounted from the host when the con
 
 ---
 
-# 2. Corrected Containerfile
+# 2. Containerfile
 
 Create a working directory on the internet-connected build server:
 
