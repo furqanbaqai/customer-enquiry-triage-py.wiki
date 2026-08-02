@@ -58,19 +58,260 @@ Service lifecycle | Podman Quadlet and systemd
 └── docs/
 </code></pre><hr><h2>Documentation Sections</h2><p>This Wiki should contain the following supporting pages:</p><ul><li><p>Solution Overview</p></li><li><p>Business and Functional Requirements</p></li><li><p>C4 System Context Diagram</p></li><li><p>C4 Container Diagram</p></li><li><p>End-to-End Sequence Flows</p></li><li><p>Message Contracts</p></li><li><p>Request State Machine</p></li><li><p>Database Design</p></li><li><p>AI Prompt and JSON Schema</p></li><li><p>Error Codes and Fallback Handling</p></li><li><p>SLA Watchdog Design</p></li><li><p>IBM MQ Queue Configuration</p></li><li><p>IBM ACE Integration Design</p></li><li><p>Security Architecture</p></li><li><p>Deployment and Configuration</p></li><li><p>Monitoring and Alerting</p></li><li><p>High Availability and Disaster Recovery</p></li><li><p>Testing Strategy</p></li><li><p>Operational Runbook</p></li><li><p>Architecture Decision Records</p></li><li><p>Release and Change Management</p></li></ul><hr><h2>Project Status</h2><p>The project is under active design and development.</p><p>The initial implementation scope covers:</p><ul><li><p>Java AI Triage Worker.</p></li><li><p>Java Independent SLA Watchdog.</p></li><li><p>SQL Server state and audit model.</p></li><li><p>IBM MQ request, result, and fallback messaging.</p></li><li><p>Local Qwen inference through <code inline="">llama.cpp</code>.</p></li><li><p>IBM ACE integration.</p></li><li><p>BPM ticket creation and fallback routing.</p></li></ul></body></html><!--EndFragment-->
 
-<h2> APPENDIX 1 - IBM MQ QUEUE NAMES </h2>
-<p> 
+<h2> APPENDIX 1 - IBM MQ QUEUE Catalogue</h2>
 
-<!--StartFragment--><html><head></head><body>
-Queue name | Producer | Consumer | Purpose
+<!--StartFragment--><html><head></head><body><p>The AI Customer Enquiry Triage solution uses dedicated queues for request processing, successful results, deterministic fallback, controlled retry, operational commands, audit events, and poison-message isolation.</p><h2>Queue Usage</h2>
+Queue Name | Producer | Consumer | Purpose
 -- | -- | -- | --
-AI.CUST.ENQ.TRIAGE.REQUEST.Q | IBM ACE | AI Triage Worker | New customer requests awaiting AI assessment
-AI.CUST.ENQ.TRIAGE.RESULT.Q | Outbox Publisher / AI Worker | IBM ACE | Successfully classified and routed requests
-AI.CUST.ENQ.TRIAGE.FALLBACK.Q | AI Worker / SLA Watchdog | IBM ACE | Requests requiring manual BPM routing
-AI.CUST.ENQ.TRIAGE.RETRY.Q | AI Worker | AI Triage Worker | Controlled retry of transient AI-processing failures
-AI.CUST.ENQ.TRIAGE.BACKOUT.Q | IBM MQ | Support / recovery process | Poison messages repeatedly rolled back from the request queue
+AI.CUST.ENQ.TRIAGE.REQUEST.Q | IBM App Connect Enterprise intake flow | Java AI Triage Worker | Primary input queue containing validated and canonicalised customer enquiries and complaints awaiting AI assessment.
+AI.CUST.ENQ.TRIAGE.RESULT.Q | Java Transactional Outbox Publisher | IBM App Connect Enterprise completion flow | Contains successful AI assessment results, including intent, department, category, priority, confidence, and routing information.
+AI.CUST.ENQ.TRIAGE.FALLBACK.Q | Java Transactional Outbox Publisher on behalf of the AI Triage Worker or SLA Watchdog | IBM App Connect Enterprise fallback flow | Contains requests that must be sent to the existing Call Centre manual-triage queue because of timeout, SLA expiry, low confidence, invalid output, unavailable LLM, or another processing failure.
+AI.CUST.ENQ.TRIAGE.RETRY.Q | Java AI Triage Worker or retry scheduler | Java AI Triage Worker | Holds requests approved for controlled retry after a transient failure, provided the processing deadline has not expired.
+AI.CUST.ENQ.TRIAGE.BACKOUT.Q | Java MQ consumer logic after the configured backout threshold is reached | Application support or controlled replay utility | Holds poison or repeatedly failing messages originating from the request, retry, control, or audit queues. Messages must be investigated before replay.
+AI.CUST.ENQ.TRIAGE.RESULT.BACKOUT.Q | IBM ACE result-consumer flow after repeated rollback | Application support or controlled replay utility | Holds successful result events that IBM ACE could not validate, transform, or submit to BPM after repeated attempts.
+AI.CUST.ENQ.TRIAGE.FALLBACK.BACKOUT.Q | IBM ACE fallback-consumer flow after repeated rollback | Application support or controlled replay utility | Holds fallback events that IBM ACE could not validate, transform, or submit to the BPM manual-triage flow after repeated attempts.
+AI.CUST.ENQ.TRIAGE.CONTROL.Q | Authorised operations utility, configuration service, or deployment automation | Java AI Triage Worker, SLA Watchdog, or Outbox Publisher | Optional operational queue for controlled commands such as configuration refresh, pause, resume, circuit reset, cache invalidation, or AI kill-switch activation.
+AI.CUST.ENQ.TRIAGE.AUDIT.Q | AI Triage Worker, SLA Watchdog, Outbox Publisher, or IBM ACE | Enterprise audit collector, ELK integration, SIEM adapter, or audit consumer | Optional queue containing sanitised operational and business audit events for downstream monitoring. SQL Server remains the authoritative processing audit store.
 
-</body></html><!--EndFragment-->
+<p>Queue-level authorities should be granted using dedicated service identities rather than shared application accounts.</p></body></html><!--EndFragment-->
+
+## Queues Creation Script
+
+Save this file as:
+
+```text
+create-ai-customer-enquiry-triage-queues.mqsc
+```
+
+```mqsc
+* =====================================================================
+* AI Customer Enquiry Triage
+* IBM MQ Local Queue Definitions
+*
+* Repository:
+*   ai-customer-enquiry-triage
+*
+* Notes:
+*   1. Run against the intended queue manager using runmqsc.
+*   2. Queue names are environment-neutral.
+*   3. Messages are persistent by default.
+*   4. Backout handling must be implemented by the consuming
+*      application or IBM ACE flow.
+* =====================================================================
+
+
+* ---------------------------------------------------------------------
+* Backout queues
+* ---------------------------------------------------------------------
+
+DEFINE QLOCAL('AI.CUST.ENQ.TRIAGE.BACKOUT.Q') +
+       DESCR('Backout queue for AI triage request retry control and audit messages') +
+       DEFPSIST(YES) +
+       MAXDEPTH(5000) +
+       MAXMSGL(4194304) +
+       GET(ENABLED) +
+       PUT(ENABLED) +
+       DEFSOPT(SHARED)
+
+DEFINE QLOCAL('AI.CUST.ENQ.TRIAGE.RESULT.BACKOUT.Q') +
+       DESCR('Backout queue for AI triage result messages not processed by ACE') +
+       DEFPSIST(YES) +
+       MAXDEPTH(5000) +
+       MAXMSGL(4194304) +
+       GET(ENABLED) +
+       PUT(ENABLED) +
+       DEFSOPT(SHARED)
+
+DEFINE QLOCAL('AI.CUST.ENQ.TRIAGE.FALLBACK.BACKOUT.Q') +
+       DESCR('Backout queue for AI triage fallback messages not processed by ACE') +
+       DEFPSIST(YES) +
+       MAXDEPTH(5000) +
+       MAXMSGL(4194304) +
+       GET(ENABLED) +
+       PUT(ENABLED) +
+       DEFSOPT(SHARED)
+
+
+* ---------------------------------------------------------------------
+* Primary request queue
+* Producer: IBM ACE
+* Consumer: Java AI Triage Worker
+* ---------------------------------------------------------------------
+
+DEFINE QLOCAL('AI.CUST.ENQ.TRIAGE.REQUEST.Q') +
+       DESCR('Customer enquiry requests awaiting asynchronous AI triage') +
+       DEFPSIST(YES) +
+       MAXDEPTH(10000) +
+       MAXMSGL(4194304) +
+       BOTHRESH(3) +
+       BOQNAME('AI.CUST.ENQ.TRIAGE.BACKOUT.Q') +
+       GET(ENABLED) +
+       PUT(ENABLED) +
+       DEFSOPT(SHARED)
+
+
+* ---------------------------------------------------------------------
+* Successful result queue
+* Producer: Java Transactional Outbox Publisher
+* Consumer: IBM ACE completion flow
+* ---------------------------------------------------------------------
+
+DEFINE QLOCAL('AI.CUST.ENQ.TRIAGE.RESULT.Q') +
+       DESCR('Successful AI customer enquiry triage assessment results') +
+       DEFPSIST(YES) +
+       MAXDEPTH(10000) +
+       MAXMSGL(4194304) +
+       BOTHRESH(3) +
+       BOQNAME('AI.CUST.ENQ.TRIAGE.RESULT.BACKOUT.Q') +
+       GET(ENABLED) +
+       PUT(ENABLED) +
+       DEFSOPT(SHARED)
+
+
+* ---------------------------------------------------------------------
+* Fallback queue
+* Producer: Java Transactional Outbox Publisher
+* Consumer: IBM ACE fallback flow
+* ---------------------------------------------------------------------
+
+DEFINE QLOCAL('AI.CUST.ENQ.TRIAGE.FALLBACK.Q') +
+       DESCR('AI triage fallback events requiring manual BPM assignment') +
+       DEFPSIST(YES) +
+       MAXDEPTH(10000) +
+       MAXMSGL(4194304) +
+       BOTHRESH(3) +
+       BOQNAME('AI.CUST.ENQ.TRIAGE.FALLBACK.BACKOUT.Q') +
+       GET(ENABLED) +
+       PUT(ENABLED) +
+       DEFSOPT(SHARED)
+
+
+* ---------------------------------------------------------------------
+* Controlled retry queue
+* Producer: Java AI Triage Worker or retry scheduler
+* Consumer: Java AI Triage Worker
+* ---------------------------------------------------------------------
+
+DEFINE QLOCAL('AI.CUST.ENQ.TRIAGE.RETRY.Q') +
+       DESCR('Controlled retry queue for transient AI triage failures') +
+       DEFPSIST(YES) +
+       MAXDEPTH(5000) +
+       MAXMSGL(4194304) +
+       BOTHRESH(3) +
+       BOQNAME('AI.CUST.ENQ.TRIAGE.BACKOUT.Q') +
+       GET(ENABLED) +
+       PUT(ENABLED) +
+       DEFSOPT(SHARED)
+
+
+* ---------------------------------------------------------------------
+* Operational control queue
+* Producer: Authorised operations or configuration utility
+* Consumer: Java triage services
+* ---------------------------------------------------------------------
+
+DEFINE QLOCAL('AI.CUST.ENQ.TRIAGE.CONTROL.Q') +
+       DESCR('Operational control and configuration events for AI triage services') +
+       DEFPSIST(YES) +
+       MAXDEPTH(1000) +
+       MAXMSGL(1048576) +
+       BOTHRESH(3) +
+       BOQNAME('AI.CUST.ENQ.TRIAGE.BACKOUT.Q') +
+       GET(ENABLED) +
+       PUT(ENABLED) +
+       DEFSOPT(SHARED)
+
+
+* ---------------------------------------------------------------------
+* Audit event queue
+* Producer: AI triage services and IBM ACE
+* Consumer: Enterprise audit monitoring or SIEM adapter
+* ---------------------------------------------------------------------
+
+DEFINE QLOCAL('AI.CUST.ENQ.TRIAGE.AUDIT.Q') +
+       DESCR('Sanitised AI triage operational and business audit events') +
+       DEFPSIST(YES) +
+       MAXDEPTH(20000) +
+       MAXMSGL(4194304) +
+       BOTHRESH(3) +
+       BOQNAME('AI.CUST.ENQ.TRIAGE.BACKOUT.Q') +
+       GET(ENABLED) +
+       PUT(ENABLED) +
+       DEFSOPT(SHARED)
+
+
+* ---------------------------------------------------------------------
+* Validation
+* ---------------------------------------------------------------------
+
+DISPLAY QLOCAL('AI.CUST.ENQ.TRIAGE.*') +
+        DESCR +
+        DEFPSIST +
+        MAXDEPTH +
+        MAXMSGL +
+        BOTHRESH +
+        BOQNAME +
+        GET +
+        PUT +
+        DEFSOPT
+```
+
+## Execution
+
+```bash
+runmqsc <QUEUE_MANAGER_NAME> \
+  < create-ai-customer-enquiry-triage-queues.mqsc
+```
+
+Example:
+
+```bash
+runmqsc QM_AI_PRD \
+  < create-ai-customer-enquiry-triage-queues.mqsc
+```
+
+## Execution with Log Capture
+
+```bash
+runmqsc QM_AI_PRD \
+  < create-ai-customer-enquiry-triage-queues.mqsc \
+  > create-ai-customer-enquiry-triage-queues.log 2>&1
+```
+
+## Validation
+
+```bash
+runmqsc QM_AI_PRD
+```
+
+```mqsc
+DISPLAY QLOCAL('AI.CUST.ENQ.TRIAGE.*') ALL
+
+DISPLAY QLOCAL('AI.CUST.ENQ.TRIAGE.*') +
+        CURDEPTH +
+        MAXDEPTH +
+        IPPROCS +
+        OPPROCS
+
+DISPLAY QLOCAL('AI.CUST.ENQ.TRIAGE.REQUEST.Q') +
+        BOTHRESH +
+        BOQNAME
+
+DISPLAY QLOCAL('AI.CUST.ENQ.TRIAGE.RESULT.Q') +
+        BOTHRESH +
+        BOQNAME
+
+DISPLAY QLOCAL('AI.CUST.ENQ.TRIAGE.FALLBACK.Q') +
+        BOTHRESH +
+        BOQNAME
+
+DISPLAY QLOCAL('AI.CUST.ENQ.TRIAGE.RETRY.Q') +
+        BOTHRESH +
+        BOQNAME
+
+END
+```
+
 
 </body>
 </html>
