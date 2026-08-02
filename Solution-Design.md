@@ -57,5 +57,20 @@ Service lifecycle | Podman Quadlet and systemd
 ├── deployment/
 └── docs/
 </code></pre><hr><h2>Documentation Sections</h2><p>This Wiki should contain the following supporting pages:</p><ul><li><p>Solution Overview</p></li><li><p>Business and Functional Requirements</p></li><li><p>C4 System Context Diagram</p></li><li><p>C4 Container Diagram</p></li><li><p>End-to-End Sequence Flows</p></li><li><p>Message Contracts</p></li><li><p>Request State Machine</p></li><li><p>Database Design</p></li><li><p>AI Prompt and JSON Schema</p></li><li><p>Error Codes and Fallback Handling</p></li><li><p>SLA Watchdog Design</p></li><li><p>IBM MQ Queue Configuration</p></li><li><p>IBM ACE Integration Design</p></li><li><p>Security Architecture</p></li><li><p>Deployment and Configuration</p></li><li><p>Monitoring and Alerting</p></li><li><p>High Availability and Disaster Recovery</p></li><li><p>Testing Strategy</p></li><li><p>Operational Runbook</p></li><li><p>Architecture Decision Records</p></li><li><p>Release and Change Management</p></li></ul><hr><h2>Project Status</h2><p>The project is under active design and development.</p><p>The initial implementation scope covers:</p><ul><li><p>Java AI Triage Worker.</p></li><li><p>Java Independent SLA Watchdog.</p></li><li><p>SQL Server state and audit model.</p></li><li><p>IBM MQ request, result, and fallback messaging.</p></li><li><p>Local Qwen inference through <code inline="">llama.cpp</code>.</p></li><li><p>IBM ACE integration.</p></li><li><p>BPM ticket creation and fallback routing.</p></li></ul></body></html><!--EndFragment-->
+
+<h2> APPENDIX 1 - IBM MQ QUEUE NAMES </h2>
+<p> 
+
+<!--StartFragment--><html><head></head><body>
+Queue name | Producer | Consumer | Purpose
+-- | -- | -- | --
+AI.CUST.ENQ.TRIAGE.REQUEST.Q | IBM ACE | AI Triage Worker | New customer requests awaiting AI assessment
+AI.CUST.ENQ.TRIAGE.RESULT.Q | Outbox Publisher / AI Worker | IBM ACE | Successfully classified and routed requests
+AI.CUST.ENQ.TRIAGE.FALLBACK.Q | AI Worker / SLA Watchdog | IBM ACE | Requests requiring manual BPM routing
+AI.CUST.ENQ.TRIAGE.RETRY.Q | AI Worker | AI Triage Worker | Controlled retry of transient AI-processing failures
+AI.CUST.ENQ.TRIAGE.BACKOUT.Q | IBM MQ | Support / recovery process | Poison messages repeatedly rolled back from the request queue
+
+</body></html><!--EndFragment-->
+
 </body>
 </html>
